@@ -213,6 +213,8 @@ involved in dataset import and export.
   then saves it to the staging area in getidata native format.
 - **export_dataset**: loads a project's dataset (or dataset revision) as a getidata dataset, applying optional
   filtering, then saves it to the staging area in the requested format (e.g., COCO) as a compressed zip archive.
+  When the format is `huggingface`, the dataset is instead uploaded to a Hugging Face Hub dataset repository
+  (see [Export to Hugging Face Hub](#rest-api)); no artifact is written to the staging area.
 
 > [!NOTE]
 > The diagram in the [Data flow](#data-flow) section also shows an operation **prepare-for-export**, to create
@@ -348,6 +350,49 @@ _Response:_ HTTP 201 Created
     ... other job fields ...
 }
 ```
+
+---
+
+#### Export to Hugging Face Hub
+
+_Endpoint:_ `POST /api/jobs`
+
+_Body:_
+
+```json
+{
+  "job_type": "export_dataset",
+  "project_id": "103b9b76-ada6-4381-91bf-fa315fe5cb66",
+  "parameters": {
+    "export_format": "huggingface",
+    "filters": {
+      "labels": ["person", "car"]
+    },
+    "hf_destination": {
+      "repo_id": "my-user/my-dataset",
+      "private": true,
+      "create_repo": true
+    }
+  }
+}
+```
+
+Instead of writing a downloadable archive to the staging area, the export job uploads the
+dataset directly to the Hugging Face Hub as a dataset repository:
+
+- The repository content is the native getidata layout (`data.parquet`, `metadata.json`,
+  `images/`, `videos/`) plus a generated `README.md` dataset card, so the repository
+  round-trips losslessly back into Geti and can be loaded with any Parquet reader.
+- `hf_destination.repo_id` is the Hub repository ID (`namespace/name`, or a bare name that
+  the Hub resolves to the token owner's namespace). `private` and `create_repo` control
+  repository creation and default to `true`.
+- The Hub access token is **not** part of the request: the server resolves it through
+  `huggingface_hub` (the `HF_TOKEN` environment variable or the local `hf auth` cache),
+  following the same environment-based credential pattern as MQTT and IP-camera secrets.
+  This keeps tokens out of the database and job records.
+- On success the job message pins the repository URL
+  (`https://huggingface.co/datasets/<repo_id>`); there is no downloadable artifact in the
+  staging area.
 
 ---
 
