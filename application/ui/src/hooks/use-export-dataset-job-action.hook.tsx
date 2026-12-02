@@ -46,6 +46,14 @@ export const useExportDatasetJobAction = ({ datasetId, datasetViewId, onSuccess 
             dataset_view_id: datasetId === null ? datasetViewId : null,
         };
 
+        const hfDestination =
+            options.export_format === 'huggingface'
+                ? {
+                      repo_id: String(formData.get('hf_repo_id') ?? ''),
+                      private: String(formData.get('hf_visibility') ?? 'private') === 'private',
+                  }
+                : undefined;
+
         const { job_id } = await exportJobMutation.mutateAsync({
             body: {
                 project_id: projectId,
@@ -58,6 +66,7 @@ export const useExportDatasetJobAction = ({ datasetId, datasetViewId, onSuccess 
                         labels: options.labels,
                         include_unannotated: options.include_unannotated,
                     },
+                    ...(hfDestination !== undefined ? { hf_destination: hfDestination } : {}),
                 },
             },
         });

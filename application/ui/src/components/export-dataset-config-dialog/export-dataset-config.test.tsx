@@ -68,6 +68,7 @@ describe('ExportDatasetConfig', () => {
         expect(screen.getByRole('radio', { name: 'Geti' })).toBeVisible();
         expect(screen.getByRole('radio', { name: 'VOC' })).toBeVisible();
         expect(screen.getByRole('radio', { name: 'YOLO' })).toBeVisible();
+        expect(screen.getByRole('radio', { name: 'Hugging Face' })).toBeVisible();
         expect(screen.queryByRole('radio', { name: 'COCO' })).not.toBeInTheDocument();
     });
 
@@ -81,6 +82,7 @@ describe('ExportDatasetConfig', () => {
         expect(await screen.findByText('Export dataset')).toBeVisible();
         expect(screen.getByRole('radio', { name: 'Geti' })).toBeVisible();
         expect(screen.getByRole('radio', { name: 'VOC' })).toBeVisible();
+        expect(screen.getByRole('radio', { name: 'Hugging Face' })).toBeVisible();
         expect(screen.queryByRole('radio', { name: 'YOLO' })).not.toBeInTheDocument();
     });
 
@@ -95,6 +97,7 @@ describe('ExportDatasetConfig', () => {
         expect(screen.getByRole('radio', { name: 'Geti' })).toBeVisible();
         expect(screen.getByRole('radio', { name: 'COCO' })).toBeVisible();
         expect(screen.getByRole('radio', { name: 'YOLO' })).toBeVisible();
+        expect(screen.getByRole('radio', { name: 'Hugging Face' })).toBeVisible();
     });
 
     it('does not show the video export warning when the default Geti format is selected', async () => {
@@ -230,6 +233,75 @@ describe('ExportDatasetConfig', () => {
 
             expect(await screen.findByText('Export dataset')).toBeVisible();
             expect(screen.queryByText(/^View: /)).not.toBeInTheDocument();
+        });
+    });
+
+    describe('Hugging Face upload destination', () => {
+        const renderHfApp = () => {
+            let exportRequestBody: Record<string, unknown> | undefined;
+
+            server.use(
+                http.get('/api/projects/{project_id}', () => {
+                    return HttpResponse.json(
+                        getMockedProject({ task: { exclusive_labels: true, task_type: 'detection' } })
+                    );
+                }),
+                http.post('/api/jobs', async ({ request }) => {
+                    exportRequestBody = (await request.json()) as Record<string, unknown>;
+
+                    return HttpResponse.json(getMockedJob({ job_id: 'job-1' }));
+                })
+            );
+
+            render(<ExportDatasetConfig dialogState={mockDialogState} datasetId={null} statistics={undefined} />);
+
+            return () => exportRequestBody;
+        };
+
+        it('shows destination fields when the Hugging Face format is selected', async () => {
+            renderHfApp();
+
+            expect(screen.queryByRole('textbox', { name: 'Hugging Face repository ID' })).not.toBeInTheDocument();
+
+            fireEvent.click(await screen.findByRole('radio', { name: 'Hugging Face' }));
+            expect(screen.getByRole('radio', { name: 'Hugging Face' })).toBeChecked();
+            expect(screen.getByRole('textbox', { name: /Hugging Face repository ID/ })).toBeVisible();
+            expect(screen.getByRole('radio', { name: 'Private (recommended)' })).toBeChecked();
+            expect(screen.getByRole('radio', { name: 'Public' })).toBeVisible();
+            expect(screen.getByText(/access token configured on the server/i)).toBeVisible();
+        });
+
+        it('does not show format warnings for the Hugging Face format', async () => {
+            // The default mocks report videos and empty-label instances, which trigger warnings
+            // for the lossy disk formats but not for the Hugging Face upload (getidata layout).
+            renderHfApp();
+
+            fireEvent.click(await screen.findByRole('radio', { name: 'Hugging Face' }));
+            expect(screen.getByRole('radio', { name: 'Hugging Face' })).toBeChecked();
+
+            expect(screen.queryByText(VIDEO_WARNING)).not.toBeInTheDocument();
+            expect(screen.queryByText(EMPTY_LABEL_WARNING_NO_OBJECT)).not.toBeInTheDocument();
+        });
+
+        it('sends the Hugging Face destination when submitting the export job', async () => {
+            const getExportRequestBody = renderHfApp();
+
+            fireEvent.click(await screen.findByRole('radio', { name: 'Hugging Face' }));
+            fireEvent.change(await screen.findByRole('textbox', { name: /Hugging Face repository ID/ }), {
+                target: { value: 'user/my-dataset' },
+            });
+            fireEvent.click(screen.getByRole('radio', { name: 'Public' }));
+            fireEvent.click(screen.getByRole('button', { name: 'Export' }));
+
+            await waitFor(() => expect(getExportRequestBody()).toBeDefined());
+            expect(getExportRequestBody()).toEqual(
+                expect.objectContaining({
+                    parameters: expect.objectContaining({
+                        export_format: 'huggingface',
+                        hf_destination: { repo_id: 'user/my-dataset', private: false },
+                    }),
+                })
+            );
         });
     });
 });

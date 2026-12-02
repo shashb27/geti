@@ -18,6 +18,7 @@ import {
     Radio,
     RadioGroup,
     Text,
+    TextField,
     View,
 } from '@geti-ui/ui';
 import { Alert, LinkOut } from '@geti-ui/ui/icons';
@@ -36,11 +37,15 @@ import { getFormatOptions } from '../util';
 
 import classes from './export-dataset-config.module.scss';
 
+const HUGGING_FACE_FORMAT = 'huggingface';
+
 const WarningMessages = ({ selectedExportFormat }: { selectedExportFormat: string | null }) => {
     const { t, i18n } = useTranslation();
     const language = i18n.resolvedLanguage ?? i18n.language;
     const warningFormatter = new Intl.ListFormat(language, { type: 'disjunction' });
-    const isVisible = selectedExportFormat !== 'geti';
+    // The Hugging Face upload carries the native getidata layout, which - like the Geti format -
+    // supports videos, empty labels and subset information.
+    const isVisible = selectedExportFormat !== 'geti' && selectedExportFormat !== HUGGING_FACE_FORMAT;
 
     const { data: statistics } = useDatasetStatisticsQuery(isVisible);
     const emptyLabel = useProjectLabelsWithEmptyLabel().find(isEmptyLabel);
@@ -178,6 +183,27 @@ const ExportDatasetDialogContent = ({
                                 </Radio>
                             ))}
                         </RadioGroup>
+
+                        {selectedExportFormat === HUGGING_FACE_FORMAT && (
+                            <>
+                                <TextField
+                                    name='hf_repo_id'
+                                    label={t('dataset.export.huggingFace.repositoryId')}
+                                    placeholder={t('dataset.export.huggingFace.repositoryIdPlaceholder')}
+                                    isRequired
+                                    width='100%'
+                                />
+                                <RadioGroup
+                                    name='hf_visibility'
+                                    label={t('dataset.export.huggingFace.visibility')}
+                                    defaultValue='private'
+                                >
+                                    <Radio value='private'>{t('dataset.export.huggingFace.privateVisibility')}</Radio>
+                                    <Radio value='public'>{t('dataset.export.huggingFace.publicVisibility')}</Radio>
+                                </RadioGroup>
+                                <Text>{t('dataset.export.huggingFace.tokenNote')}</Text>
+                            </>
+                        )}
                     </Form>
 
                     <WarningMessages selectedExportFormat={selectedExportFormat} />

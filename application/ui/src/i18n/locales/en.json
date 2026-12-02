@@ -327,6 +327,14 @@
                 "unsupportedItemsVideos": "videos",
                 "unsupportedItems": "To preserve {{items}}, please use the Geti export format.",
                 "subsetNotIncluded": "The exported dataset won't include any information about the subset assigned to each media."
+            },
+            "huggingFace": {
+                "repositoryId": "Hugging Face repository ID",
+                "repositoryIdPlaceholder": "namespace/dataset-name",
+                "visibility": "Repository visibility",
+                "privateVisibility": "Private (recommended)",
+                "publicVisibility": "Public",
+                "tokenNote": "The dataset is uploaded as a Hugging Face dataset repository. The upload uses the Hugging Face access token configured on the server."
             }
         },
         "importExport": {
