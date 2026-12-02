@@ -159,6 +159,33 @@ class TestUploadDatasetToHuggingface:
         api_instance.upload_folder.assert_called_once()
         assert url == "https://hub.example.com/datasets/my-dataset"
 
+    def test_re_running_an_export_is_safe(self):
+        """Re-exporting to the same repository is idempotent and overwrites.
+
+        Backs the design document's re-run guarantee: ``create_repo`` is
+        called with ``exist_ok=True`` on every run, and each run uploads the
+        freshly exported folder over the previous repository contents.
+        """
+        dataset = _make_cls_dataset()
+        fake_hub = MagicMock()
+        api_instance = fake_hub.HfApi.return_value
+        api_instance.endpoint = "https://huggingface.co"
+
+        with patch.dict(sys.modules, {"huggingface_hub": fake_hub}):
+            first_url = upload_dataset_to_huggingface(dataset, "user/my-dataset")
+            second_url = upload_dataset_to_huggingface(dataset, "user/my-dataset")
+
+        assert first_url == second_url == "https://huggingface.co/datasets/user/my-dataset"
+        # Creation is idempotent: every run tolerates the existing repository.
+        assert api_instance.create_repo.call_count == 2
+        for call in api_instance.create_repo.call_args_list:
+            assert call.kwargs["repo_id"] == "user/my-dataset"
+            assert call.kwargs["exist_ok"] is True
+        # The second run re-uploads, overwriting the repository contents.
+        assert api_instance.upload_folder.call_count == 2
+        for call in api_instance.upload_folder.call_args_list:
+            assert call.kwargs["repo_id"] == "user/my-dataset"
+
     def test_custom_endpoint_is_forwarded(self):
         fake_hub = MagicMock()
         api_instance = fake_hub.HfApi.return_value
