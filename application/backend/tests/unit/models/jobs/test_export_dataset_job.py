@@ -6,7 +6,7 @@ from uuid import uuid4
 import pytest
 from pydantic import ValidationError
 
-from app.models import DatasetFormat, ExportDatasetJobParams, Task, TaskType
+from app.models import DatasetFormat, ExportDatasetJobParams, HFDatasetExportDestination, Task, TaskType
 
 
 class TestExportDatasetJobParams:
@@ -92,3 +92,50 @@ class TestExportDatasetJobParams:
         )
         assert params.dataset_id is None
         assert params.dataset_view_id is not None
+
+
+class TestExportDatasetJobParamsHuggingFace:
+    @pytest.mark.parametrize(
+        "task_type",
+        [TaskType.CLASSIFICATION, TaskType.DETECTION, TaskType.INSTANCE_SEGMENTATION],
+    )
+    def test_huggingface_format_valid_for_all_task_types(self, task_type: TaskType):
+        """Hugging Face upload is available for every task type that supports export."""
+        params = ExportDatasetJobParams(
+            project_id=uuid4(),
+            task=Task(task_type=task_type),
+            export_format=DatasetFormat.HUGGINGFACE,
+            hf_destination=HFDatasetExportDestination(repo_id="user/my-dataset"),
+        )
+        assert params.hf_destination is not None
+        assert params.hf_destination.repo_id == "user/my-dataset"
+
+    def test_huggingface_format_requires_hf_destination(self):
+        """Export format 'huggingface' without a destination is rejected."""
+        with pytest.raises(ValidationError, match="Export format 'huggingface' requires the 'hf_destination'"):
+            ExportDatasetJobParams(
+                project_id=uuid4(),
+                task=Task(task_type=TaskType.DETECTION),
+                export_format=DatasetFormat.HUGGINGFACE,
+            )
+
+    def test_hf_destination_rejected_for_other_formats(self):
+        """A Hugging Face destination is rejected for disk formats."""
+        with pytest.raises(ValidationError, match="'hf_destination' is only supported for export format"):
+            ExportDatasetJobParams(
+                project_id=uuid4(),
+                task=Task(task_type=TaskType.DETECTION),
+                export_format=DatasetFormat.COCO,
+                hf_destination=HFDatasetExportDestination(repo_id="user/my-dataset"),
+            )
+
+    def test_hf_destination_defaults(self):
+        """Repositories are created private by default and created when missing."""
+        destination = HFDatasetExportDestination(repo_id="user/my-dataset")
+        assert destination.private is True
+        assert destination.create_repo is True
+
+    def test_hf_destination_requires_non_empty_repo_id(self):
+        """An empty repository ID is rejected."""
+        with pytest.raises(ValidationError, match="repo_id"):
+            HFDatasetExportDestination(repo_id="")

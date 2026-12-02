@@ -13,9 +13,24 @@ from app.models import ExportDatasetJob
 from .base import BaseJobRequest
 
 
+class HFDatasetExportDestination(BaseModel):
+    """Destination parameters for a Hugging Face Hub dataset upload."""
+
+    repo_id: str = Field(..., min_length=1, description="Hub repository ID in 'namespace/name' or bare 'name' form")
+    private: bool = Field(True, description="Whether the created repository is private")
+    create_repo: bool = Field(True, description="Whether to create the repository when it does not exist")
+
+
 class ExportDatasetParams(BaseModel):
     export_format: str = Field(..., description="The format of the dataset to export (e.g. coco)")
     filters: DatasetFilters = Field(default_factory=DatasetFilters, description="Dataset filters to use for export")
+    hf_destination: HFDatasetExportDestination | None = Field(
+        None,
+        description=(
+            "Hugging Face Hub upload destination. Required when export_format is 'huggingface'; "
+            "not supported for other formats."
+        ),
+    )
 
 
 class ExportDatasetRequest(BaseJobRequest):

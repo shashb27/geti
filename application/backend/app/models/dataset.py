@@ -20,6 +20,7 @@ class AnnotationType(StrEnum):
 class DatasetFormat(StrEnum):
     COCO = "coco"
     GETI = "geti"
+    HUGGINGFACE = "huggingface"
     VOC = "voc"
     YOLO = "yolo"
     UNKNOWN = "unknown"

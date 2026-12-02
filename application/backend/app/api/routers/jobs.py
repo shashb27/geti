@@ -37,6 +37,7 @@ from app.models import (
     TrainingJobParams,
 )
 from app.models.jobs import (
+    HFDatasetExportDestination,
     ImportDatasetAsNewProjectJob,
     ImportDatasetAsNewProjectJobParams,
     ImportDatasetToProjectJob,
@@ -195,6 +196,15 @@ async def submit_job(
                         project_id=project.id,
                         task=project.task,
                         export_format=DatasetFormat(job_request.parameters.export_format),
+                        hf_destination=(
+                            HFDatasetExportDestination(
+                                repo_id=job_request.parameters.hf_destination.repo_id,
+                                private=job_request.parameters.hf_destination.private,
+                                create_repo=job_request.parameters.hf_destination.create_repo,
+                            )
+                            if job_request.parameters.hf_destination is not None
+                            else None
+                        ),
                         labels=job_request.parameters.filters.labels,
                         subsets=job_request.parameters.filters.subsets,
                         include_unannotated=job_request.parameters.filters.include_unannotated,

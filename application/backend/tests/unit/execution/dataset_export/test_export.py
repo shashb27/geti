@@ -18,6 +18,7 @@ from app.models import (
     DatasetItemAnnotationStatus,
     DatasetItemSubset,
     ExportDatasetJobParams,
+    HFDatasetExportDestination,
     Task,
     TaskType,
 )
@@ -253,4 +254,65 @@ class TestDatasetExporter:
 
             mock_prepare.assert_called_once_with(fxt_export_params)
             mock_pin_message.assert_called_once_with("Dataset is empty after applying filters. Nothing to export.")
+            mock_export.assert_not_called()
+
+    def test_upload_to_huggingface(self, fxt_export: ExportDataset, fxt_export_params: ExportDatasetJobParams):
+        dataset = MagicMock(spec=Dataset)
+        fxt_export_params.export_format = DatasetFormat.HUGGINGFACE
+        fxt_export_params.hf_destination = HFDatasetExportDestination(
+            repo_id="user/my-dataset", private=False, create_repo=False
+        )
+
+        with (
+            patch("app.execution.dataset_export.export.upload_dataset_to_huggingface") as mock_upload,
+            patch.object(fxt_export, "pin_message") as mock_pin_message,
+        ):
+            fxt_export.upload_to_huggingface(dataset, fxt_export_params)
+
+            mock_upload.assert_called_once_with(
+                dataset,
+                "user/my-dataset",
+                private=False,
+                create_repo=False,
+            )
+            mock_pin_message.assert_called_once_with(
+                f"Dataset uploaded to Hugging Face: {mock_upload.return_value}"
+            )
+
+    def test_upload_to_huggingface_without_destination_raises(
+        self, fxt_export: ExportDataset, fxt_export_params: ExportDatasetJobParams
+    ):
+        """The upload step refuses to run without a destination (defensive; params validation normally prevents it)."""
+        dataset = MagicMock(spec=Dataset)
+        fxt_export_params.export_format = DatasetFormat.HUGGINGFACE
+        fxt_export_params.hf_destination = None
+
+        with (
+            patch("app.execution.dataset_export.export.upload_dataset_to_huggingface") as mock_upload,
+            pytest.raises(ValueError, match="hf_destination"),
+        ):
+            fxt_export.upload_to_huggingface(dataset, fxt_export_params)
+
+        mock_upload.assert_not_called()
+
+    def test_execute_huggingface_format_uploads_instead_of_exporting(
+        self, fxt_export: ExportDataset, fxt_export_params: ExportDatasetJobParams
+    ):
+        dataset_id = uuid4()
+        dataset = MagicMock(spec=Dataset)
+        dataset.__len__.return_value = 10
+        fxt_export_params.export_format = DatasetFormat.HUGGINGFACE
+        fxt_export_params.hf_destination = HFDatasetExportDestination(repo_id="user/my-dataset")
+
+        with (
+            patch.object(fxt_export, "prepare_dataset", return_value=(dataset_id, dataset)) as mock_prepare,
+            patch.object(fxt_export, "upload_to_huggingface") as mock_upload,
+            patch.object(fxt_export, "export_dataset") as mock_export,
+            patch.object(fxt_export, "update_metadata") as mock_update_metadata,
+        ):
+            fxt_export.execute(fxt_export_params)
+
+            mock_prepare.assert_called_once_with(fxt_export_params)
+            mock_update_metadata.assert_called_once_with({"dataset_id": dataset_id})
+            mock_upload.assert_called_once_with(dataset, fxt_export_params)
             mock_export.assert_not_called()

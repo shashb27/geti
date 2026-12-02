@@ -20,7 +20,7 @@ from app.api.schemas.jobs.training import TrainingRequest
 from app.core.jobs import JobQueue
 from app.core.jobs.control_plane import CancellationResult
 from app.core.jobs.models import Job, JobStatus, JobType
-from app.models import Project, Task, TaskType, TrainingJob, TrainingJobParams
+from app.models import DatasetFormat, Project, Task, TaskType, TrainingJob, TrainingJobParams
 from app.models.dataset_view import DatasetView
 from app.models.system import DeviceInfo, DeviceType
 from app.services import DatasetViewService
@@ -332,6 +332,65 @@ class TestJobEndpoints:
         submitted_job = fxt_jobs_queue.submit.call_args[0][0]
         assert submitted_job.params.dataset_view_id == dataset_view_id
         assert submitted_job.params.dataset_id is None
+
+    def test_submit_export_dataset_job_to_hugging_face(
+        self, fxt_app, tmp_path, fxt_client, fxt_jobs_queue, fxt_project_service
+    ):
+        """A Hugging Face export request carries the upload destination in the job params."""
+        fxt_app.dependency_overrides[get_job_dir] = lambda: tmp_path / "logs" / "jobs"
+        fxt_app.dependency_overrides[get_data_dir] = lambda: tmp_path / "data"
+        project = Mock(spec=Project)
+        project.id = uuid4()
+        project.task = Mock(spec=Task)
+        project.task.task_type = TaskType.DETECTION
+        project.task.exclusive_labels = True
+        fxt_project_service.get_project_by_id.return_value = project
+
+        response = fxt_client.post(
+            "/api/jobs",
+            json={
+                "project_id": str(project.id),
+                "job_type": "export_dataset",
+                "parameters": {
+                    "export_format": "huggingface",
+                    "filters": {},
+                    "hf_destination": {"repo_id": "user/my-dataset", "private": False},
+                },
+            },
+        )
+
+        assert response.status_code == status.HTTP_202_ACCEPTED
+        submitted_job = fxt_jobs_queue.submit.call_args[0][0]
+        assert submitted_job.params.export_format is DatasetFormat.HUGGINGFACE
+        assert submitted_job.params.hf_destination is not None
+        assert submitted_job.params.hf_destination.repo_id == "user/my-dataset"
+        assert submitted_job.params.hf_destination.private is False
+        assert submitted_job.params.hf_destination.create_repo is True
+
+    def test_submit_export_dataset_job_to_hugging_face_without_destination(
+        self, fxt_app, tmp_path, fxt_client, fxt_jobs_queue, fxt_project_service
+    ):
+        """A Hugging Face export request without a destination is rejected with 400."""
+        fxt_app.dependency_overrides[get_job_dir] = lambda: tmp_path / "logs" / "jobs"
+        fxt_app.dependency_overrides[get_data_dir] = lambda: tmp_path / "data"
+        project = Mock(spec=Project)
+        project.id = uuid4()
+        project.task = Mock(spec=Task)
+        project.task.task_type = TaskType.DETECTION
+        project.task.exclusive_labels = True
+        fxt_project_service.get_project_by_id.return_value = project
+
+        response = fxt_client.post(
+            "/api/jobs",
+            json={
+                "project_id": str(project.id),
+                "job_type": "export_dataset",
+                "parameters": {"export_format": "huggingface", "filters": {}},
+            },
+        )
+
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        fxt_jobs_queue.submit.assert_not_called()
 
     def test_submit_export_dataset_job_with_unknown_dataset_view(
         self, fxt_app, tmp_path, fxt_client, fxt_jobs_queue, fxt_project_service, fxt_dataset_view_service

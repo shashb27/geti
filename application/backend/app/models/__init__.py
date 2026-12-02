@@ -27,6 +27,7 @@ from .inference_config import InferenceConfig
 from .jobs import (
     ExportDatasetJob,
     ExportDatasetJobParams,
+    HFDatasetExportDestination,
     QuantizationJob,
     QuantizationJobParams,
     TrainingJob,
@@ -94,6 +95,7 @@ __all__ = [
     "FixedRateDataCollectionPolicy",
     "FolderSinkConfig",
     "FullImage",
+    "HFDatasetExportDestination",
     "IPCameraSourceConfig",
     "Image",
     "ImagesFolderSourceConfig",
