@@ -181,10 +181,12 @@ class TestUploadDatasetToHuggingface:
         for call in api_instance.create_repo.call_args_list:
             assert call.kwargs["repo_id"] == "user/my-dataset"
             assert call.kwargs["exist_ok"] is True
-        # The second run re-uploads, overwriting the repository contents.
+        # The second run re-uploads as an exact mirror: delete_patterns removes
+        # repository files that are absent from the new export.
         assert api_instance.upload_folder.call_count == 2
         for call in api_instance.upload_folder.call_args_list:
             assert call.kwargs["repo_id"] == "user/my-dataset"
+            assert call.kwargs["delete_patterns"] == ["**"]
 
     def test_custom_endpoint_is_forwarded(self):
         fake_hub = MagicMock()

@@ -242,6 +242,17 @@ def upload_dataset_to_huggingface(  # noqa: PLR0913 - destination options map 1:
         api = HfApi(token=token, endpoint=endpoint)
         if create_repo:
             api.create_repo(repo_id=repo_id, repo_type="dataset", private=private, exist_ok=True)
-        api.upload_folder(repo_id=repo_id, repo_type="dataset", folder_path=export_dir, revision=revision)
+        # delete_patterns makes the repository an exact mirror of this export:
+        # upload_folder alone only adds and updates files, so a re-export with
+        # fewer samples would leave the removed media behind. Files a user
+        # added to the repository by hand are also removed - the repository is
+        # treated as export-owned.
+        api.upload_folder(
+            repo_id=repo_id,
+            repo_type="dataset",
+            folder_path=export_dir,
+            revision=revision,
+            delete_patterns=["**"],
+        )
 
     return f"{api.endpoint.rstrip('/')}/datasets/{repo_id}"
